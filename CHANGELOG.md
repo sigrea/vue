@@ -1,5 +1,17 @@
 # @sigrea/vue
 
+## v0.7.2
+
+[compare changes](https://github.com/sigrea/vue/compare/v0.7.1...v0.7.2)
+
+### 🩹 Fixes
+
+- Resolve CommonJS types when requiring `@sigrea/vue` from TypeScript with `module: node16`.
+
+### ❤️ Contributors
+
+- Aose ([@aose-yuu](https://github.com/aose-yuu))
+
 ## v0.7.1
 
 [compare changes](https://github.com/sigrea/vue/compare/v0.7.0...v0.7.1)
