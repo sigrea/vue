@@ -29,7 +29,7 @@ importers:
         version: 0.18.5
       '@sigrea/core':
         specifier: ^0.7.0
-        version: 0.7.1
+        version: 0.7.4
       '@types/node':
         specifier: ^24.0.0
         version: 24.19.4
@@ -447,8 +447,8 @@ packages:
   '@rolldown/pluginutils@1.0.1':
     resolution: {integrity: sha512-2j9bGt5Jh8hj+vPtgzPtl72j0yRxHAyumoo6TNfAjsLB04UtpSvPbPcDcBMxz7n+9CYB0c1GxQFxYRg2jimqGw==}
 
-  '@sigrea/core@0.7.1':
-    resolution: {integrity: sha512-CDBEsz7sz0LHEZyhtt0nUy53CKA8VU3ENC+IYyQL/P1NmZipUNBTONeXH9sGd7byqMD+Ab4U70VS5RSxYPb5jA==}
+  '@sigrea/core@0.7.4':
+    resolution: {integrity: sha512-opeAhu++UHaFup8gLcXoZ9vRZ4zueUNfSCM41Ex12gmm9jg/rJHYKhzQqX0nYWmWvedZ8ZRCSaLCTgg1xDlXgA==}
     engines: {node: '>=24'}
 
   '@testing-library/dom@10.4.2':
@@ -1957,7 +1957,7 @@ snapshots:
 
   '@rolldown/pluginutils@1.0.1': {}
 
-  '@sigrea/core@0.7.1':
+  '@sigrea/core@0.7.4':
     dependencies:
       alien-signals: 3.2.1
 
