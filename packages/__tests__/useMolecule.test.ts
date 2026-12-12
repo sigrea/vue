@@ -1,12 +1,19 @@
 import { mount } from "@vue/test-utils";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-import { defineComponent, ref } from "vue";
+import {
+	createApp,
+	defineComponent,
+	onBeforeUnmount,
+	onWatcherCleanup,
+	ref,
+} from "vue";
 
 import {
 	type MoleculeInstance,
 	computed,
 	disposeTrackedMolecules,
 	molecule,
+	onDispose,
 	onUnmount,
 	signal,
 } from "@sigrea/core";
@@ -52,6 +59,126 @@ describe("useMolecule", () => {
 
 		expect(cleanups).toHaveBeenCalledTimes(1);
 		expect(cleanups).toHaveBeenCalledWith(1);
+	});
+
+	it("disposes the molecule and stops its props watcher when unmount fails", async () => {
+		const failure = new Error("mount cleanup failed");
+		const disposed = vi.fn();
+		const testMolecule = molecule((_props: { value: number }) => {
+			onUnmount(() => {
+				throw failure;
+			});
+			onDispose(disposed);
+			return {};
+		});
+		const source = ref(1);
+		const readProps = vi.fn(() => ({ value: source.value }));
+		const app = createApp(
+			defineComponent(() => {
+				useMolecule(testMolecule, readProps);
+				return () => null;
+			}),
+		);
+		app.mount(document.createElement("div"));
+		readProps.mockClear();
+
+		expect(() => app.unmount()).toThrow(
+			expect.objectContaining({ errors: [failure] }),
+		);
+		expect(disposed).toHaveBeenCalledTimes(1);
+
+		source.value = 2;
+		await flushEffects();
+
+		expect(readProps).not.toHaveBeenCalled();
+	});
+
+	it("reports unmount, watcher cleanup, and molecule disposal failures", () => {
+		const unmountFailure = new Error("mount cleanup failed");
+		const watcherFailure = new Error("watcher cleanup failed");
+		const disposeFailure = new Error("setup cleanup failed");
+		const testMolecule = molecule((_props: { value: number }) => {
+			onUnmount(() => {
+				throw unmountFailure;
+			});
+			onDispose(() => {
+				throw disposeFailure;
+			});
+			return {};
+		});
+		const stopWatcher = vi.fn(() => {
+			throw watcherFailure;
+		});
+		const app = createApp(
+			defineComponent(() => {
+				useMolecule(testMolecule, () => {
+					onWatcherCleanup(stopWatcher, true);
+					return { value: 1 };
+				});
+				return () => null;
+			}),
+		);
+		app.mount(document.createElement("div"));
+
+		expect(() => app.unmount()).toThrow(
+			expect.objectContaining({
+				errors: [
+					expect.objectContaining({ errors: [unmountFailure] }),
+					watcherFailure,
+					expect.objectContaining({ errors: [disposeFailure] }),
+				],
+			}),
+		);
+		expect(stopWatcher).toHaveBeenCalledTimes(1);
+	});
+
+	it("releases the failing molecule before Vue handles the error and continues unmounting", () => {
+		const failure = new Error("mount cleanup failed");
+		const target = new EventTarget();
+		const events: string[] = [];
+		const testMolecule = molecule((props: { fail: boolean }) => {
+			const listener = () => events.push(props.fail ? "failing" : "sibling");
+			target.addEventListener("check", listener);
+			onDispose(() => target.removeEventListener("check", listener));
+			onUnmount(() => {
+				if (props.fail) {
+					throw failure;
+				}
+			});
+			return {};
+		});
+		const app = createApp(
+			defineComponent(() => {
+				useMolecule(testMolecule, { fail: true });
+				onBeforeUnmount(() => {
+					events.push("next hook");
+					target.dispatchEvent(new Event("check"));
+				});
+				useMolecule(testMolecule, { fail: false });
+				return () => null;
+			}),
+		);
+		const handleError = vi.fn(() => {
+			events.push("error handler");
+			target.dispatchEvent(new Event("check"));
+		});
+		app.config.errorHandler = handleError;
+		app.mount(document.createElement("div"));
+
+		app.unmount();
+		target.dispatchEvent(new Event("check"));
+
+		expect(handleError).toHaveBeenCalledExactlyOnceWith(
+			expect.objectContaining({ errors: [failure] }),
+			expect.anything(),
+			"beforeUnmount hook",
+		);
+		expect(events).toEqual([
+			"error handler",
+			"sibling",
+			"next hook",
+			"sibling",
+		]);
 	});
 
 	it("passes a snapshot of object props and does not react to prop updates", async () => {

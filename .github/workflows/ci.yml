@@ -36,3 +36,4 @@ jobs:
 
       - run: vp install --frozen-lockfile
       - run: vp run cicheck
+      - run: vp run playground:build

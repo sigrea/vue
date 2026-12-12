@@ -49,14 +49,29 @@ export function useMolecule<
 	const disposeState = { disposed: false };
 	let stopPropsSync: (() => void) | undefined;
 
-	const dispose = () => {
-		if (disposeState.disposed) {
-			return;
+	const dispose = (...errors: unknown[]) => {
+		if (!disposeState.disposed) {
+			disposeState.disposed = true;
+			const stop = stopPropsSync;
+			stopPropsSync = undefined;
+			try {
+				stop?.();
+			} catch (error) {
+				errors.push(error);
+			}
+			try {
+				disposeMolecule(instance);
+			} catch (error) {
+				errors.push(error);
+			}
 		}
 
-		disposeState.disposed = true;
-		stopPropsSync?.();
-		disposeMolecule(instance);
+		if (errors.length === 1) {
+			throw errors[0];
+		}
+		if (errors.length > 1) {
+			throw new AggregateError(errors, "Failed to dispose molecule.");
+		}
 	};
 
 	try {
@@ -92,7 +107,11 @@ export function useMolecule<
 	});
 
 	onBeforeUnmount(() => {
-		unmountMolecule(instance);
+		try {
+			unmountMolecule(instance);
+		} catch (error) {
+			dispose(error);
+		}
 	});
 
 	onScopeDispose(() => {
