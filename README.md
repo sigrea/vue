@@ -388,20 +388,8 @@ createApp(App).mount("#app");
 
 ## Development
 
-Install [Vite+](https://viteplus.dev/guide/), then run:
-
-```sh
-vp env install
-vp install --frozen-lockfile
-vp run cicheck
-```
-
-Run `vp run dev` to start the playground.
-
-Vue templates are built but not type-checked; `vue-tsc` is not installed.
-
 See [CONTRIBUTING.md](https://github.com/sigrea/vue/blob/main/CONTRIBUTING.md)
-for individual commands and the release workflow.
+for development and release commands.
 
 ## License
 
