@@ -10,48 +10,29 @@ vp env install
 vp install --frozen-lockfile
 ```
 
-- `vp check` — formatting, lint, and TypeScript checks
-- `vp test run` — tests
-- `vp test run --coverage` — coverage
-- `vp pack` — ESM/CJS bundles and declarations
-- `vp fmt` — format source files
-- `vp run cicheck` — checks, tests, packaging, and smoke checks
-
-The pre-commit hook checks and fixes staged files. Run `vp run cicheck` before
-opening a PR.
+Run `vp run cicheck` for the same checks as CI. Pass a test file to
+`vp test run` to run it on its own. Use `vp hooks enable` to opt in to the
+pre-commit hook. Run `vp run dev` to open the playground.
 
 Use a Conventional Commit title, such as `fix: stop a watcher after disposal`.
-The title becomes the squash commit message and is used to generate the changelog.
-Mention any breaking changes, manual checks, or known issues in the PR description.
+The title becomes the squash commit message.
 
 ## Releasing
 
-Releases use stable `x.y.z` versions. Start on a clean `main` matching `origin/main`:
+Open a PR that bumps `package.json` and adds a `## vX.Y.Z` section to
+`CHANGELOG.md`. Describe the changes users will notice.
+
+After the PR merges and CI passes on its `main` commit, substitute the commit
+SHA and version below.
 
 ```sh
-vp run notes
-SIGREA_RELEASE_VERSION=x.y.z vp run release_version
-vp run push_release
+git fetch origin main
+git tag -a vX.Y.Z SHA -m vX.Y.Z
+git push origin refs/tags/vX.Y.Z
 ```
 
-`notes` previews the changelog. `release_version` runs the checks, updates the
-version and CHANGELOG, then creates a commit and an annotated tag. The version
-must be newer than the current version, and the tag must not already exist.
-
-`push_release` asks before pushing main and the release tag together. If either
-update fails, neither is pushed. It does not push other local tags.
-
-The tag workflow publishes to npm using OIDC, then creates the GitHub Release
-from CHANGELOG with `gh`. Reruns leave existing release notes alone.
-
-If preparation fails, check `git status` and `git log` before retrying. It may have
-already changed the version or created a commit.
-
-## Failed releases
-
-Rerun a failed publish job on the same tag. If the version is already on npm, the
-job skips npm publication and creates the GitHub Release if it is missing.
-
-If the tagged code needs changing, cut a new version. Do not move a tag that has
-already been pushed. Published npm versions cannot be reused, even after
-unpublishing.
+The tag workflow checks the tarball, publishes it to npm, and creates the
+GitHub Release from the changelog. If publishing is interrupted, run
+`gh run rerun RUN_ID --failed` to reuse the checked tarball. If the same tarball
+is already on npm, the rerun can finish creating the GitHub Release. Cut a new
+version if the tagged code needs changes.

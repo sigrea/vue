@@ -43,13 +43,8 @@
 	"scripts": {
 		"dev": "vp dev --config playground/vite.config.ts",
 		"prepack": "vp pack",
-		"smoke": "node --input-type=module -e \"const mod = await import('@sigrea/vue'); for (const key of ['useMolecule', 'useSignal']) { if (typeof mod[key] !== 'function') throw new Error(key + ' export is missing'); }\" && node -e \"const mod = require('@sigrea/vue'); for (const key of ['useMolecule', 'useSignal']) { if (typeof mod[key] !== 'function') throw new Error(key + ' export is missing'); }\"",
-		"cicheck": "vp check && vp test run && vp pack && vp run smoke",
-		"prepare": "vp config --no-agent",
-		"playground:build": "vp build --config playground/vite.config.ts",
-		"notes": "vp exec changelogen --no-output",
-		"release_version": "node scripts/release.js prepare",
-		"push_release": "node scripts/release.js push"
+		"cicheck": "vp check && vp test run --allowOnly=false && node scripts/check-package.js && vp run playground:build",
+		"playground:build": "vp build --config playground/vite.config.ts"
 	},
 	"devDependencies": {
 		"@arethetypeswrong/core": "^0.18.5",
@@ -58,9 +53,7 @@
 		"@vitejs/plugin-vue": "^6.0.10",
 		"@vitest/coverage-v8": "catalog:",
 		"@vue/test-utils": "^2.4.0",
-		"changelogen": "^0.6.2",
 		"jsdom": "^31.0.0",
-		"semver": "^7.7.3",
 		"typescript": "5.9.3",
 		"vite": "catalog:",
 		"vite-plus": "catalog:",
