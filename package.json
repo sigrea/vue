@@ -43,7 +43,7 @@
 	"scripts": {
 		"dev": "vp dev --config playground/vite.config.ts",
 		"prepack": "vp pack",
-		"cicheck": "vp check && vp test run --allowOnly=false && node scripts/check-package.js && vp run playground:build",
+		"cicheck": "node scripts/release.js --check && vp check && vp test run --allowOnly=false && node scripts/check-package.js && vp run playground:build",
 		"playground:build": "vp build --config playground/vite.config.ts"
 	},
 	"devDependencies": {

@@ -28,5 +28,4 @@ export default defineConfig({
 			exclude: ["**/__tests__/**", "**/*.test.{ts,tsx}", "**/*.spec.{ts,tsx}"],
 		},
 	},
-	staged: { "*.{ts,tsx,js,jsx,json,vue}": "vp check --fix" },
 });
