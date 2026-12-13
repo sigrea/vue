@@ -1,5 +1,11 @@
 # @sigrea/vue
 
+## v0.7.3
+
+[compare changes](https://github.com/sigrea/vue/compare/v0.7.2...v0.7.3)
+
+Stop the props watcher and dispose the molecule if an unmount callback throws. Preserve any cleanup errors alongside the original error. ([#42](https://github.com/sigrea/vue/pull/42))
+
 ## v0.7.2
 
 [compare changes](https://github.com/sigrea/vue/compare/v0.7.1...v0.7.2)
