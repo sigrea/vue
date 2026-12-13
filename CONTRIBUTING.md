@@ -14,7 +14,7 @@ Run `vp run cicheck` for the same checks as CI. Pass a test file to
 `vp test run` to run it on its own.
 
 Run `vp run dev` to open the playground. The build compiles Vue templates.
-Type checking covers the TypeScript source.
+Template type checking requires `vue-tsc`, which this project omits.
 
 Use a Conventional Commit title, such as `fix: stop a watcher after disposal`.
 The title becomes the squash commit message.
