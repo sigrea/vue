@@ -1,4 +1,5 @@
 import { computed } from "vue";
+import type { DeepReadonly, WritableComputedRef } from "vue";
 
 import type { Signal } from "@sigrea/core";
 
@@ -23,7 +24,12 @@ function assertWritableSignal(source: Signal<unknown>): void {
 	}
 }
 
-export function useMutableSignal<T>(source: Signal<T>) {
+interface MutableSignalRef<T> extends WritableComputedRef<DeepReadonly<T>> {
+	get value(): DeepReadonly<T>;
+	set value(value: T);
+}
+
+export function useMutableSignal<T>(source: Signal<T>): MutableSignalRef<T> {
 	assertWritableSignal(source);
 
 	const state = useSignal(source);

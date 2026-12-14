@@ -13,7 +13,11 @@ Sigrea signals and mounts molecules with the component lifecycle.
 npm install @sigrea/vue @sigrea/core vue
 ```
 
-Requires Vue 3.4+ and Node.js 24 or later.
+Requires Vue 3.4+, @sigrea/core 0.8, and Node.js 26 or later.
+
+The package ships as ESM. Node.js can also load the same module with
+`require()`. If your TypeScript project uses the `node16` module setting
+with CommonJS, switch to ESM imports or `NodeNext`.
 
 Install [`@sigrea/use`][sigrea-use] too if your shared molecules use helpers
 from that package, such as `createEvents`.
