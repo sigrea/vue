@@ -24,3 +24,4 @@ export { useMutableSignal } from "./useMutableSignal";
  */
 
 export { useSnapshot } from "./useSnapshot";
+export { withSsrScope } from "./ssrCleanup";

@@ -280,12 +280,28 @@ component unmounts, then the molecule is disposed with the component scope.
 
 During server rendering, `useMolecule()` creates the instance for the render
 pass but does not mount it. Mount-scope work such as `onMount`, `watch`, and
-`watchEffect` does not run on the server. Unmounted SSR instances are disposed
-after server rendering and `onServerPrefetch()` work complete.
+`watchEffect` does not run on the server.
 
 Inside Vue's `<KeepAlive>`, `useMolecule()` unmounts mount-scope work when the
 component is deactivated and mounts it again when the component is activated.
 The molecule instance remains alive until the component is finally disposed.
+
+#### Server rendering
+
+Wrap requests that render Sigrea components in `withSsrScope()` and pass the
+provided context to Vue's renderer. Each request keeps its molecules and signal
+subscriptions alive until the render finishes.
+
+```ts
+import { withSsrScope } from "@sigrea/vue";
+import { renderToString } from "vue/server-renderer";
+
+const html = await withSsrScope((context) => renderToString(app, context));
+```
+
+For streaming, await the stream or pipeline inside the callback so completion,
+errors, and cancellation close the request scope. Create a fresh Vue app for
+each request.
 
 ### `useSignal`
 
