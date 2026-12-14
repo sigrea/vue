@@ -1,21 +1,32 @@
 import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import { molecule, signal } from "@sigrea/core";
+import * as api from "@sigrea/vue";
+import { createSSRApp, h, onServerPrefetch } from "vue";
+import { renderToString } from "vue/server-renderer";
 
-export const peers = ["@sigrea/core@0.7.0", "vue@3.4.0"];
+const require = createRequire(import.meta.url);
+assert.equal(
+	require("@sigrea/vue"),
+	api,
+	"import and require must share one instance",
+);
 
-export async function smoke(load) {
-	const { molecule, signal } = await load("@sigrea/core");
-	const { useMolecule, useSignal } = await load("@sigrea/vue");
-	const { createSSRApp, h } = await load("vue");
-	const { renderToString } = await load("vue/server-renderer");
+const count = signal(1);
+const counter = molecule(() => ({ count }));
+let value;
+const app = createSSRApp({
+	setup() {
+		const model = api.useMolecule(counter);
+		value = api.useSignal(model.count);
+		onServerPrefetch(async () => {
+			await Promise.resolve();
+			count.value = 2;
+		});
+		return () => h("span", String(value.value));
+	},
+});
 
-	const counter = molecule(() => ({ count: signal(1) }));
-	const app = createSSRApp({
-		setup() {
-			const { count } = useMolecule(counter);
-			const value = useSignal(count);
-			return () => h("span", String(value.value));
-		},
-	});
-
-	assert.equal(await renderToString(app), "<span>1</span>");
-}
+assert.equal(await renderToString(app), "<span>2</span>");
+count.value = 3;
+assert.equal(value.value, 2, "SSR must release the signal subscription");
