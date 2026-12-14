@@ -19,10 +19,11 @@ import type {
 import {
 	disposeMolecule,
 	mountMolecule,
+	onDispose,
 	unmountMolecule,
 	updateMoleculeProps,
 } from "@sigrea/core";
-import { registerSsrCleanup } from "./ssrCleanup";
+import { getSsrScope } from "./ssrCleanup";
 
 export function useMolecule<
 	TReturn extends object,
@@ -37,6 +38,7 @@ export function useMolecule<
 		);
 	}
 
+	const ssrScope = getSsrScope();
 	const propsSource = args[0];
 	const initialProps = resolveProps(propsSource);
 
@@ -92,7 +94,10 @@ export function useMolecule<
 		throw error;
 	}
 
-	registerSsrCleanup(dispose);
+	if (ssrScope !== undefined) {
+		onDispose(dispose, ssrScope);
+		return instance;
+	}
 
 	onMounted(() => {
 		mountMolecule(instance);

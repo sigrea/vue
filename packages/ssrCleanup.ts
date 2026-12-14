@@ -1,145 +1,49 @@
-import { getCurrentInstance, onServerPrefetch } from "vue";
+import { createScope, disposeScope } from "@sigrea/core";
+import type { Scope } from "@sigrea/core";
+import { inject, ssrContextKey } from "vue";
 
-const IS_SERVER = typeof window === "undefined";
-
-type Cleanup = () => void;
-type VueInstance = NonNullable<ReturnType<typeof getCurrentInstance>>;
-type SsrRenderInstance = VueInstance & {
-	render?: (...args: unknown[]) => unknown;
-};
-type SsrRenderComponent = VueInstance["type"] & {
-	ssrRender?: (...args: unknown[]) => unknown;
+type SSRContext = Record<string, unknown> & {
+	teleports?: Record<string, string>;
 };
 
-interface SsrCleanupState {
-	cleanups: Cleanup[];
-	registered: boolean;
-	renderWrapped: boolean;
-	flushed: boolean;
-}
+const requestScopes = new WeakMap<SSRContext, Scope>();
 
-const cleanupStates = new WeakMap<VueInstance, SsrCleanupState>();
-const wrappedSsrRenderComponents = new WeakSet<object>();
+export async function withSsrScope<T>(
+	render: (context: SSRContext) => Promise<T>,
+): Promise<T> {
+	const context: SSRContext = {};
+	const scope = createScope();
+	requestScopes.set(context, scope);
 
-function getCleanupState(instance: VueInstance): SsrCleanupState {
-	const existing = cleanupStates.get(instance);
-	if (existing !== undefined) {
-		return existing;
-	}
-
-	const state: SsrCleanupState = {
-		cleanups: [],
-		registered: false,
-		renderWrapped: false,
-		flushed: false,
-	};
-	cleanupStates.set(instance, state);
-	return state;
-}
-
-function flushSsrCleanups(instance: VueInstance, state: SsrCleanupState): void {
-	if (state.flushed) {
-		return;
-	}
-
-	state.flushed = true;
-	cleanupStates.delete(instance);
-
-	const errors: unknown[] = [];
-	const cleanups = state.cleanups.splice(0);
-
-	for (const cleanup of cleanups) {
+	let result: T;
+	try {
+		result = await render(context);
+	} catch (renderError) {
 		try {
-			cleanup();
-		} catch (error) {
-			errors.push(error);
+			disposeScope(scope);
+		} catch (cleanupError) {
+			throw new AggregateError(
+				[renderError, cleanupError],
+				"Vue SSR rendering and cleanup failed.",
+			);
 		}
+		throw renderError;
 	}
 
-	if (errors.length === 1) {
-		throw errors[0];
-	}
-
-	if (errors.length > 1) {
-		throw new AggregateError(errors, "Failed to run SSR cleanups.");
-	}
+	disposeScope(scope);
+	return result;
 }
 
-function queueSsrCleanup(instance: VueInstance, state: SsrCleanupState): void {
-	queueMicrotask(() => {
-		flushSsrCleanups(instance, state);
-	});
-}
-
-function wrapInstanceRender(
-	instance: VueInstance,
-	state: SsrCleanupState,
-): void {
-	if (state.renderWrapped || state.flushed) {
-		return;
+export function getSsrScope(): Scope | undefined {
+	const context = inject<SSRContext | undefined>(ssrContextKey, undefined);
+	if (context === undefined) {
+		return undefined;
 	}
-
-	const renderInstance = instance as SsrRenderInstance;
-	const render = renderInstance.render;
-	if (typeof render !== "function") {
-		return;
+	const scope = requestScopes.get(context);
+	if (scope === undefined || scope.isDisposed) {
+		throw new Error(
+			"Render Sigrea Vue components within an active withSsrScope().",
+		);
 	}
-
-	state.renderWrapped = true;
-	renderInstance.render = ((...args: unknown[]) => {
-		try {
-			return render(...args);
-		} finally {
-			queueSsrCleanup(instance, state);
-		}
-	}) as typeof render;
-}
-
-function wrapComponentSsrRender(component: SsrRenderComponent): void {
-	if (wrappedSsrRenderComponents.has(component)) {
-		return;
-	}
-
-	const ssrRender = component.ssrRender;
-	if (typeof ssrRender !== "function") {
-		return;
-	}
-
-	wrappedSsrRenderComponents.add(component);
-	component.ssrRender = ((...args: unknown[]) => {
-		const instance = getCurrentInstance();
-		const state = instance === null ? undefined : cleanupStates.get(instance);
-
-		try {
-			return ssrRender(...args);
-		} finally {
-			if (instance !== null && state !== undefined) {
-				queueSsrCleanup(instance, state);
-			}
-		}
-	}) as typeof ssrRender;
-}
-
-export function registerSsrCleanup(cleanup: Cleanup): void {
-	if (!IS_SERVER) {
-		return;
-	}
-
-	const instance = getCurrentInstance();
-	if (instance === null) {
-		return;
-	}
-
-	const state = getCleanupState(instance);
-	state.cleanups.push(cleanup);
-
-	if (state.registered) {
-		return;
-	}
-
-	state.registered = true;
-	onServerPrefetch(() => {
-		wrapInstanceRender(instance, state);
-		wrapComponentSsrRender(instance.type as SsrRenderComponent);
-	});
+	return scope;
 }

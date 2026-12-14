@@ -4,7 +4,7 @@ export const peers = ["@sigrea/core@0.7.0", "vue@3.4.0"];
 
 export async function smoke(load) {
 	const { molecule, signal } = await load("@sigrea/core");
-	const { useMolecule, useSignal } = await load("@sigrea/vue");
+	const { useMolecule, useSignal, withSsrScope } = await load("@sigrea/vue");
 	const { createSSRApp, h } = await load("vue");
 	const { renderToString } = await load("vue/server-renderer");
 
@@ -17,5 +17,8 @@ export async function smoke(load) {
 		},
 	});
 
-	assert.equal(await renderToString(app), "<span>1</span>");
+	assert.equal(
+		await withSsrScope((context) => renderToString(app, context)),
+		"<span>1</span>",
+	);
 }

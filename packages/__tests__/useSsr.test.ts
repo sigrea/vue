@@ -1,8 +1,14 @@
 // @vitest-environment node
 
+import { Writable } from "node:stream";
+import { pipeline } from "node:stream/promises";
+
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-import { createSSRApp, h, onServerPrefetch } from "vue";
-import { renderToString } from "vue/server-renderer";
+import { type App, createSSRApp, h, onServerPrefetch } from "vue";
+import {
+	renderToNodeStream,
+	renderToString as renderVueToString,
+} from "vue/server-renderer";
 
 import {
 	computed as createComputed,
@@ -15,15 +21,28 @@ import {
 	watchEffect,
 } from "@sigrea/core";
 
+import { withSsrScope } from "../ssrCleanup";
 import { useComputed } from "../useComputed";
 import { useMolecule } from "../useMolecule";
 import { useSignal } from "../useSignal";
 import { useSnapshot } from "../useSnapshot";
 
+function renderToString(app: App): Promise<string> {
+	return withSsrScope((context) => renderVueToString(app, context));
+}
+
 async function flushMicrotasks(times = 1): Promise<void> {
 	for (let index = 0; index < times; index += 1) {
 		await Promise.resolve();
 	}
+}
+
+function createGate() {
+	let open!: () => void;
+	const promise = new Promise<void>((resolve) => {
+		open = resolve;
+	});
+	return { promise, open };
 }
 
 describe("SSR support", () => {
@@ -430,5 +449,179 @@ describe("SSR support", () => {
 
 		expect(firstUnsubscribe).toHaveBeenCalledTimes(1);
 		expect(secondUnsubscribe).toHaveBeenCalledTimes(1);
+	});
+
+	it("leaves requests independent and keeps parent resources through child prefetch", async () => {
+		const childStarted = createGate();
+		const finishChild = createGate();
+		const disposed = vi.fn<(name: string) => void>();
+		const testMolecule = molecule((props: { name: string }) => {
+			const status = signal(props.name);
+			onDispose(() => {
+				disposed(props.name);
+				status.value = "disposed";
+			});
+			return { status };
+		});
+
+		const Child = {
+			props: {
+				read: { type: Function, required: true as const },
+			},
+			setup(props: { read: () => string }) {
+				onServerPrefetch(async () => {
+					childStarted.open();
+					await finishChild.promise;
+				});
+				return () => h("span", props.read());
+			},
+		};
+		const slowRequest = renderToString(
+			createSSRApp({
+				setup() {
+					const { status } = useMolecule(testMolecule, { name: "slow" });
+					return () => h(Child, { read: () => status.value });
+				},
+			}),
+		);
+
+		try {
+			await childStarted.promise;
+			expect(
+				await renderToString(
+					createSSRApp({
+						setup() {
+							const { status } = useMolecule(testMolecule, { name: "fast" });
+							return () => h("span", status.value);
+						},
+					}),
+				),
+			).toBe("<span>fast</span>");
+			expect(disposed.mock.calls).toEqual([["fast"]]);
+		} finally {
+			finishChild.open();
+		}
+
+		expect(await slowRequest).toBe("<span>slow</span>");
+		expect(disposed.mock.calls).toEqual([["fast"], ["slow"]]);
+	});
+
+	it("disposes acquired resources and preserves cleanup errors after setup fails", async () => {
+		const renderError = new Error("setup failed");
+		const cleanupError = new Error("unsubscribe failed");
+		const dispose = vi.fn();
+		const testMolecule = molecule(() => {
+			onDispose(dispose);
+			return {};
+		});
+		const handler = {
+			getSnapshot: () => ({ value: 1, version: 0 }),
+			subscribe: () => () => {
+				throw cleanupError;
+			},
+		};
+		const app = createSSRApp({
+			setup() {
+				useMolecule(testMolecule);
+				useSnapshot(handler);
+				throw renderError;
+			},
+		});
+
+		const rendering = renderToString(app);
+		await expect(rendering).rejects.toBeInstanceOf(AggregateError);
+		await expect(rendering).rejects.toMatchObject({
+			errors: [
+				renderError,
+				expect.objectContaining({ errors: [cleanupError] }),
+			],
+		});
+		expect(dispose).toHaveBeenCalledTimes(1);
+	});
+
+	it("requires an active request scope before acquiring SSR resources", async () => {
+		const setup = vi.fn(() => ({}));
+		const testMolecule = molecule(setup);
+
+		await expect(
+			renderVueToString(
+				createSSRApp({
+					setup() {
+						useMolecule(testMolecule);
+						return () => null;
+					},
+				}),
+			),
+		).rejects.toThrow("within an active withSsrScope()");
+		expect(setup).not.toHaveBeenCalled();
+	});
+
+	it("disposes the request when its pipeline is aborted with descendants pending", async () => {
+		const childStarted = createGate();
+		const finishChild = createGate();
+		const done = createGate();
+		const controller = new AbortController();
+		const dispose = vi.fn();
+		const lateSetup = vi.fn(() => ({}));
+		const parent = molecule(() => {
+			onDispose(dispose);
+			return {};
+		});
+		const child = molecule(lateSetup);
+		const Late = {
+			setup() {
+				try {
+					useMolecule(child);
+				} finally {
+					done.open();
+				}
+				return () => null;
+			},
+		};
+		const Child = {
+			setup() {
+				onServerPrefetch(async () => {
+					childStarted.open();
+					await finishChild.promise;
+				});
+				return () => h(Late);
+			},
+		};
+		const app = createSSRApp({
+			setup() {
+				useMolecule(parent);
+				return () => h(Child);
+			},
+		});
+		const target = new Writable({
+			write(_chunk, _encoding, callback) {
+				callback();
+			},
+		});
+		const streamError = vi.fn();
+		const rendering = withSsrScope((context) => {
+			const stream = renderToNodeStream(app, context);
+			stream.on("error", streamError);
+			return pipeline(stream, target, {
+				signal: controller.signal,
+			});
+		});
+
+		try {
+			await childStarted.promise;
+			expect(dispose).not.toHaveBeenCalled();
+			controller.abort();
+			await expect(rendering).rejects.toMatchObject({ name: "AbortError" });
+			expect(dispose).toHaveBeenCalledTimes(1);
+		} finally {
+			finishChild.open();
+		}
+
+		await done.promise;
+		await new Promise<void>((resolve) => setImmediate(resolve));
+		expect(lateSetup).not.toHaveBeenCalled();
+		expect(streamError).toHaveBeenCalledExactlyOnceWith(
+			expect.objectContaining({ name: "AbortError" }),
+		);
 	});
 });

@@ -8,7 +8,8 @@ import {
 import type { DeepReadonly, ShallowRef } from "vue";
 
 import type { SnapshotHandler } from "@sigrea/core";
-import { registerSsrCleanup } from "./ssrCleanup";
+import { onDispose } from "@sigrea/core";
+import { getSsrScope } from "./ssrCleanup";
 
 export interface UseSnapshotOptions {
 	mode?: "readonly" | "mutable";
@@ -31,6 +32,7 @@ export function useSnapshot<T>(
 		);
 	}
 
+	const ssrScope = getSsrScope();
 	const state = shallowRef(handler.getSnapshot().value) as ShallowRef<T>;
 	const update = () => {
 		const next = handler.getSnapshot().value;
@@ -43,21 +45,13 @@ export function useSnapshot<T>(
 	};
 
 	const unsubscribe = handler.subscribe(update);
-	const unsubscribeState = { active: true };
-
-	const cleanup = () => {
-		if (!unsubscribeState.active) {
-			return;
-		}
-
-		unsubscribeState.active = false;
-		unsubscribe();
-	};
-	registerSsrCleanup(cleanup);
-
-	onScopeDispose(() => {
-		cleanup();
-	});
+	if (ssrScope === undefined) {
+		onScopeDispose(unsubscribe);
+	} else {
+		onDispose(() => {
+			unsubscribe();
+		}, ssrScope);
+	}
 
 	if (options?.mode === "mutable") {
 		return state;
