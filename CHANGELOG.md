@@ -1,5 +1,13 @@
 # @sigrea/vue
 
+## v0.8.0
+
+[compare changes](https://github.com/sigrea/vue/compare/v0.7.3...v0.8.0)
+
+Ship a single ESM build with signal declarations that resolve against Vue 3.4. Requires Node.js 26 or later and Sigrea core 0.8. ([#47](https://github.com/sigrea/vue/pull/47))
+
+For TypeScript projects using CommonJS, use `module: NodeNext` with TypeScript 5.8 or later.
+
 ## v0.7.3
 
 [compare changes](https://github.com/sigrea/vue/compare/v0.7.2...v0.7.3)
